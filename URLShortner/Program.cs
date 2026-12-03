@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Serilog; // <-- Added missing using directive
+using Serilog;
 using Serilog.Events;
 using URLShortner.Data;
 using URLShortner.Repositories;
@@ -7,8 +7,9 @@ using URLShortner.Services;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
+    .MinimumLevel.Override("URLShortner", LogEventLevel.Debug)              // your code: Debug and above
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
-    .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning) // Stops SQL query spam
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
     .WriteTo.Console()
     .WriteTo.File("logs/api-.txt", rollingInterval: RollingInterval.Day)
     .CreateLogger();
@@ -32,11 +33,11 @@ try
     builder.Services.AddScoped<IUrlRepository, UrlRepository>();
     builder.Services.AddScoped<IUrlService, UrlService>();
 
-    // Redis implementation
+    // Redis
     builder.Services.AddStackExchangeRedisCache(options =>
     {
         options.Configuration = builder.Configuration.GetConnectionString("Redis");
-        options.InstanceName = "UrlShortener_"; // Fixed typo
+        options.InstanceName = "UrlShortener_";
     });
 
     var app = builder.Build();

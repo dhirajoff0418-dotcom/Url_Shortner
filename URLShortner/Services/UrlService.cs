@@ -30,7 +30,9 @@ namespace URLShortner.Services
                 CreatedAt = DateTime.UtcNow
             };
 
-            return await _repo.CreateAsync(entity);
+            var created = await _repo.CreateAsync(entity);
+            _logger.LogInformation("Created short code {ShortCode} for {OriginalUrl}", shortCode, originalUrl);
+            return created;
         }
 
         public async Task<string?> GetOriginalUrlAsync(string shortCode)
@@ -43,34 +45,43 @@ namespace URLShortner.Services
                 string? cachedUrl = await _cache.GetStringAsync(cacheKey);
                 if (!string.IsNullOrWhiteSpace(cachedUrl))
                 {
-                    _logger.LogDebug("Cache hit for {ShortCode}", shortCode);
+                    _logger.LogInformation("Cache HIT for {ShortCode} (served from Redis)", shortCode);
                     return cachedUrl;
                 }
+
+                _logger.LogInformation("Cache MISS for {ShortCode}", shortCode);
             }
             catch (Exception ex)
             {
                 // Redis down: log and fall through to the database
-                _logger.LogWarning(ex, "Redis read failed for {ShortCode}", shortCode);
+                _logger.LogWarning(ex, "Redis read failed for {ShortCode}, falling back to DB", shortCode);
             }
 
             // 2. Cache miss: query the database
             var entity = await _repo.GetByShortCodeAsync(shortCode);
             var originalUrl = entity?.OriginalUrl;
 
-            // 3. Only cache a valid hit (don't cache "not found")
-            if (!string.IsNullOrWhiteSpace(originalUrl))
+            if (string.IsNullOrWhiteSpace(originalUrl))
             {
-                try
+                // Don't cache "not found"
+                _logger.LogInformation("ShortCode {ShortCode} not found in DB", shortCode);
+                return null;
+            }
+
+            _logger.LogInformation("Loaded {ShortCode} from DB", shortCode);
+
+            // 3. Populate the cache
+            try
+            {
+                await _cache.SetStringAsync(cacheKey, originalUrl, new DistributedCacheEntryOptions
                 {
-                    await _cache.SetStringAsync(cacheKey, originalUrl, new DistributedCacheEntryOptions
-                    {
-                        AbsoluteExpirationRelativeToNow = CacheTtl
-                    });
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Redis write failed for {ShortCode}", shortCode);
-                }
+                    AbsoluteExpirationRelativeToNow = CacheTtl
+                });
+                _logger.LogInformation("Cached {ShortCode} in Redis for {Ttl} minutes", shortCode, CacheTtl.TotalMinutes);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Redis write failed for {ShortCode}", shortCode);
             }
 
             return originalUrl;
