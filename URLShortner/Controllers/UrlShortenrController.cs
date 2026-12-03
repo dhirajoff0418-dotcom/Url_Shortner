@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using URLShortner.Services;
 
 namespace URLShortner.Controllers
@@ -17,6 +18,7 @@ namespace URLShortner.Controllers
         }
 
         [HttpPost("url/short")]
+        [EnableRateLimiting("create-url")]
         public async Task<IActionResult> ShortUrl([FromBody] ShortUrlRequest request)
         {
             if (string.IsNullOrWhiteSpace(request.Url))
@@ -41,6 +43,7 @@ namespace URLShortner.Controllers
         }
 
         [HttpGet("{code}")]
+        [EnableRateLimiting("redirect-url")]
         public async Task<IActionResult> RedirectToOriginal(string code)
         {
             if (string.IsNullOrWhiteSpace(code))
