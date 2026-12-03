@@ -4,3 +4,7 @@ obj/
 .vscode/
 *.user
 *.suo
+logs/
+*.db
+*.db-shm
+*.db-wal

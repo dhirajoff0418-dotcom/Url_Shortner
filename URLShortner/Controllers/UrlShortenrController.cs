@@ -8,10 +8,12 @@ namespace URLShortner.Controllers
     public class UrlShortenrController : ControllerBase
     {
         private readonly IUrlService _urlService;
+        private readonly ILogger<UrlShortenrController> _logger;
 
-        public UrlShortenrController(IUrlService urlService)
+        public UrlShortenrController(IUrlService urlService, ILogger<UrlShortenrController> logger)
         {
             _urlService = urlService;
+            _logger = logger;
         }
 
         [HttpPost("url/short")]
@@ -26,6 +28,8 @@ namespace URLShortner.Controllers
 
             var result = await _urlService.ShortenUrlAsync(request.Url);
 
+            _logger.LogInformation("Shortened {OriginalUrl} to {ShortCode}", request.Url, result.ShortCode);
+
             string shortUrl = $"{Request.Scheme}://{Request.Host}/api/UrlShortenr/{result.ShortCode}";
 
             return Ok(new
@@ -39,10 +43,16 @@ namespace URLShortner.Controllers
         [HttpGet("{code}")]
         public async Task<IActionResult> RedirectToOriginal(string code)
         {
+            if (string.IsNullOrWhiteSpace(code))
+                return BadRequest("Code is required.");
+
             var originalUrl = await _urlService.GetOriginalUrlAsync(code);
 
             if (originalUrl is null)
+            {
+                _logger.LogInformation("Short code {Code} not found", code);
                 return NotFound("Short URL not found.");
+            }
 
             return Redirect(originalUrl);
         }
